@@ -1,0 +1,6 @@
+Game-Card/Library/* 
+Game-Card/Logs/* 
+Game-Card/Temp/* 
+
+.vsconfig 
+*.sln 
