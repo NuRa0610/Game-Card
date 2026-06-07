@@ -51,7 +51,7 @@
   <ItemGroup>
     <Compile Include="Assets\Script\RemiFormulaChecker.cs" />
     <Compile Include="Assets\Script\RemiCard.cs" />
-    <Compile Include="Assets\Script\NewMonoBehaviourScript.cs" />
+    <Compile Include="Assets\Script\MathCardGameController.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\TextMesh Pro\Shaders\TMPro.cginc" />

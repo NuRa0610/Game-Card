@@ -91,6 +91,36 @@ public static class RemiFormulaChecker
                 continue;
             }
 
+            if (char.IsLetter(character))
+            {
+                int start = i;
+                while (i + 1 < formula.Length && char.IsLetterOrDigit(formula[i + 1]))
+                {
+                    i++;
+                }
+
+                string word = formula.Substring(start, i - start + 1).ToLowerInvariant();
+                switch (word)
+                {
+                    case "x":
+                        tokens.Add(Token.Operator(TokenType.Multiply));
+                        break;
+                    case "sqrt":
+                    case "root":
+                        tokens.Add(Token.Operator(TokenType.SquareRoot));
+                        break;
+                    case "log":
+                    case "log10":
+                        tokens.Add(Token.Operator(TokenType.Log));
+                        break;
+                    default:
+                        error = $"'{word}' is not allowed. Use numbers, +, -, *, /, :, x, ^, sqrt(...), log(...), and brackets.";
+                        return false;
+                }
+
+                continue;
+            }
+
             switch (character)
             {
                 case '+':
@@ -108,6 +138,9 @@ public static class RemiFormulaChecker
                 case ':':
                     tokens.Add(Token.Operator(TokenType.Divide));
                     break;
+                case '^':
+                    tokens.Add(Token.Operator(TokenType.Power));
+                    break;
                 case '(':
                     tokens.Add(Token.Operator(TokenType.LeftParenthesis));
                     break;
@@ -115,7 +148,7 @@ public static class RemiFormulaChecker
                     tokens.Add(Token.Operator(TokenType.RightParenthesis));
                     break;
                 default:
-                    error = $"'{character}' is not allowed. Use numbers, +, -, *, /, :, x, and brackets.";
+                    error = $"'{character}' is not allowed. Use numbers, +, -, *, /, :, x, ^, sqrt(...), log(...), and brackets.";
                     return false;
             }
         }
@@ -178,6 +211,9 @@ public static class RemiFormulaChecker
         Minus,
         Multiply,
         Divide,
+        Power,
+        SquareRoot,
+        Log,
         LeftParenthesis,
         RightParenthesis,
     }
@@ -255,7 +291,7 @@ public static class RemiFormulaChecker
 
         private bool TryParseTerm(out double value, out string error)
         {
-            if (!TryParseFactor(out value, out error))
+            if (!TryParsePower(out value, out error))
             {
                 return false;
             }
@@ -263,7 +299,7 @@ public static class RemiFormulaChecker
             while (Match(TokenType.Multiply) || Match(TokenType.Divide))
             {
                 TokenType operatorType = Previous().Type;
-                if (!TryParseFactor(out double right, out error))
+                if (!TryParsePower(out double right, out error))
                 {
                     return false;
                 }
@@ -287,6 +323,27 @@ public static class RemiFormulaChecker
             return true;
         }
 
+        private bool TryParsePower(out double value, out string error)
+        {
+            if (!TryParseFactor(out value, out error))
+            {
+                return false;
+            }
+
+            if (Match(TokenType.Power))
+            {
+                if (!TryParsePower(out double exponent, out error))
+                {
+                    return false;
+                }
+
+                value = Math.Pow(value, exponent);
+            }
+
+            error = string.Empty;
+            return true;
+        }
+
         private bool TryParseFactor(out double value, out string error)
         {
             if (Match(TokenType.Plus))
@@ -302,6 +359,55 @@ public static class RemiFormulaChecker
                 }
 
                 value = -value;
+                return true;
+            }
+
+            if (Match(TokenType.SquareRoot))
+            {
+                if (!TryParseFunctionArgument(out double argument, out error))
+                {
+                    value = 0d;
+                    return false;
+                }
+
+                if (argument < 0d)
+                {
+                    value = 0d;
+                    error = "Cannot take square root of a negative value.";
+                    return false;
+                }
+
+                double root = Math.Sqrt(argument);
+                double roundedRoot = Math.Round(root);
+                if (Math.Abs(root - roundedRoot) > 0.0001d)
+                {
+                    value = 0d;
+                    error = "Square root must have a whole-number result.";
+                    return false;
+                }
+
+                value = roundedRoot;
+                error = string.Empty;
+                return true;
+            }
+
+            if (Match(TokenType.Log))
+            {
+                if (!TryParseFunctionArgument(out double argument, out error))
+                {
+                    value = 0d;
+                    return false;
+                }
+
+                if (Math.Abs(argument - 10d) > 0.0001d)
+                {
+                    value = 0d;
+                    error = "Log can only be used with value 10.";
+                    return false;
+                }
+
+                value = 1d;
+                error = string.Empty;
                 return true;
             }
 
@@ -330,8 +436,32 @@ public static class RemiFormulaChecker
             }
 
             value = 0d;
-            error = "Expected a card number or opening bracket.";
+            error = "Expected a card number, function, or opening bracket.";
             return false;
+        }
+
+        private bool TryParseFunctionArgument(out double value, out string error)
+        {
+            if (!Match(TokenType.LeftParenthesis))
+            {
+                value = 0d;
+                error = "Function needs an opening bracket.";
+                return false;
+            }
+
+            if (!TryParseExpression(out value, out error))
+            {
+                return false;
+            }
+
+            if (!Match(TokenType.RightParenthesis))
+            {
+                error = "Missing closing bracket.";
+                return false;
+            }
+
+            error = string.Empty;
+            return true;
         }
 
         private bool Match(TokenType type)
